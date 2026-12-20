@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>눈 따라가기</title>
+<meta name="claude:search" content="폰 앞 카메라로 눈동자를 따라가서 지금 보고 있는 화면 위치에 점을 보여 주는 웹앱입니다. 처음에 화면의 점 9개를 보며 눌러 맞추기를 하고, 그다음 시선 점이 실시간으로 움직입니다. 어두운 화면에 주황색 점이 있는 단순한 모습이며, 시선 추적, 아이 트래킹, eye tracking 이라고도 부릅니다.">
+<style>
+:root{--bg:#101216;--ink:#f2f3f5;--dim:#9aa0aa;--acc:#ff5a1f;--pt:#3ad1ff}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Noto Sans KR",sans-serif;overflow:hidden;touch-action:manipulation;user-select:none}
+.screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;padding:max(24px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));text-align:center}
+.screen.on{display:flex}
+h1{font-size:34px;line-height:1.1;margin:0 0 14px}
+p{margin:0 0 12px;color:var(--dim);max-width:30em}
+ul{text-align:left;color:var(--dim);padding-left:1.2em;margin:0 0 22px;max-width:30em}
+button{font:inherit;font-weight:700;border:0;border-radius:14px;min-height:52px;padding:0 26px;background:var(--acc);color:#fff;cursor:pointer}
+button.ghost{background:#2a2e36;color:var(--ink)}
+button:focus-visible{outline:3px solid var(--pt);outline-offset:3px}
+.eye{width:150px;height:150px;margin-bottom:22px}
+#msg{min-height:1.6em;color:var(--acc);font-weight:600}
+#cal{background:#0b0c0f}
+#calHint{position:absolute;top:42%;left:0;right:0;padding:0 24px;color:var(--dim);pointer-events:none}
+#calDot{position:absolute;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;border:0;padding:0;min-height:0;background:radial-gradient(circle,#fff 0 18%,var(--pt) 19% 100%);box-shadow:0 0 0 8px rgba(58,209,255,.25)}
+#calDot.busy{animation:shrink .9s linear forwards}
+@keyframes shrink{to{transform:scale(.35);opacity:.6}}
+#run{background:var(--bg)}
+#gaze{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:rgba(255,90,31,.85);box-shadow:0 0 24px 6px rgba(255,90,31,.45);pointer-events:none;left:50%;top:50%;transition:opacity .2s}
+#gaze.lost{opacity:.15}
+#bar{position:absolute;left:0;right:0;bottom:0;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:12px 16px max(14px,env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.6))}
+#bar button{min-height:46px;padding:0 18px;font-size:15px}
+#state{position:absolute;top:max(14px,env(safe-area-inset-top));left:0;right:0;font-size:14px;color:var(--dim)}
+#grid{position:absolute;inset:0;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);pointer-events:none}
+#grid div{border:1px solid rgba(255,255,255,.05);transition:background .25s}
+#grid div.hot{background:rgba(255,90,31,.14)}
+video{position:absolute;right:12px;top:max(40px,calc(env(safe-area-inset-top) + 30px));width:96px;border-radius:12px;transform:scaleX(-1);opacity:.85;display:none}
+video.show{display:block}
+@media(prefers-reduced-motion:reduce){#calDot.busy{animation:none}#grid div,#gaze{transition:none}}
+</style>
+</head>
+<body>
+
+<section id="intro" class="screen on">
+  <svg class="eye" viewBox="0 0 100 100" aria-hidden="true"><path d="M6 50Q50 8 94 50Q50 92 6 50Z" fill="none" stroke="#f2f3f5" stroke-width="5"/><circle cx="50" cy="50" r="17" fill="#ff5a1f"/><circle cx="56" cy="44" r="5" fill="#fff"/></svg>
+  <h1>눈 따라가기</h1>
+  <p>앞 카메라로 눈동자를 보고, 지금 보고 있는 곳에 주황색 점을 띄워요. 영상은 이 폰 안에서만 쓰이고 어디로도 보내지 않아요.</p>
+  <ul>
+    <li>밝은 곳에서, 폰을 얼굴에서 30~40cm 떨어뜨려 세로로 들어 주세요.</li>
+    <li>처음에 파란 점 9개를 하나씩 보면서 눌러 맞추기를 해요.</li>
+    <li>맞춘 뒤에는 머리는 그대로 두고 눈만 움직이면 더 잘 맞아요.</li>
+  </ul>
+  <button id="start">카메라 켜고 시작하기</button>
+  <p id="msg" role="status"></p>
+</section>
+
+<section id="cal" class="screen">
+  <p id="calHint">파란 점을 바라보면서 눌러 주세요. 점이 작아질 때까지 계속 보세요.</p>
+  <button id="calDot" aria-label="맞추기 점"></button>
+</section>
+
+<section id="run" class="screen">
+  <div id="grid"></div>
+  <div id="state">눈을 찾는 중…</div>
+  <div id="gaze"></div>
+  <div id="bar">
+    <button id="recal">다시 맞추기</button>
+    <button id="cam" class="ghost">카메라 보기</button>
+  </div>
+</section>
+
+<video id="vid" playsinline muted autoplay></video>
+
+<script type="module">
+{
+const $ = id => document.getElementById(id);
+const VER = '0.10.14';
+const show = id => document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
+const vid = $('vid'), msg = $('msg');
+
+// 눈 주변 점 번호 (MediaPipe 얼굴 그물망 기준)
+const R = {out:33, inn:133, up:159, lo:145, iris:468};
+const L = {out:263, inn:362, up:386, lo:374, iris:473};
+const NOSE = 1;
+
+let lm = null, feat = null, lastSeen = 0, model = null, mode = 'idle';
+let samples = [], collecting = null;
+
+function eyeFeat(p, e){
+  const o = p[e.out], i = p[e.inn], c = p[e.iris], u = p[e.up], d = p[e.lo];
+  const w = Math.hypot(o.x - i.x, o.y - i.y) || 1e-6;
+  const mx = (o.x + i.x) / 2, my = (o.y + i.y) / 2;
+  const ux = (i.x - o.x) / w, uy = (i.y - o.y) / w; // 눈 가로 방향
+  const dx = c.x - mx, dy = c.y - my;
+  const h = (dx * ux + dy * uy) / w;               // 눈동자 좌우 위치
+  const v = (-dx * uy + dy * ux) / w;              // 눈동자 위아래 위치
+  const open = Math.hypot(u.x - d.x, u.y - d.y) / w; // 눈 뜬 정도
+  return [h, v, open, w];
+}
+
+function features(p){
+  const a = eyeFeat(p, R), b = eyeFeat(p, L);
+  const n = p[NOSE];
+  const cx = (p[R.out].x + p[L.out].x) / 2, cy = (p[R.out].y + p[L.out].y) / 2;
+  const iod = Math.hypot(p[R.out].x - p[L.out].x, p[R.out].y - p[L.out].y) || 1e-6;
+  return [a[0], a[1], b[0], b[1], a[2] + b[2], (n.x - cx) / iod, (n.y - cy) / iod, cx, cy, iod];
+}
+
+// 릿지 회귀(점 위치를 숫자 식으로 맞추는 방법)
+function fit(X, Y, lam){
+  const n = X.length, k = X[0].length;
+  const mu = Array(k).fill(0), sd = Array(k).fill(0);
+  X.forEach(r => r.forEach((v, j) => mu[j] += v / n));
+  X.forEach(r => r.forEach((v, j) => sd[j] += (v - mu[j]) ** 2 / n));
+  for (let j = 0; j < k; j++) sd[j] = Math.sqrt(sd[j]) || 1;
+  const Z = X.map(r => r.map((v, j) => (v - mu[j]) / sd[j]));
+  const out = [0, 1].map(t => {
+    const ym = Y.reduce((s, y) => s + y[t], 0) / n;
+    const A = Array.from({length: k}, (_, i) => Array.from({length: k}, (_, j) => Z.reduce((s, z) => s + z[i] * z[j], 0) + (i === j ? lam * n : 0)));
+    const bv = Array.from({length: k}, (_, i) => Z.reduce((s, z, r) => s + z[i] * (Y[r][t] - ym), 0));
+    return {w: solve(A, bv), b: ym};
+  });
+  return {mu, sd, out};
+}
+function solve(A, b){
+  const k = b.length, M = A.map((r, i) => [...r, b[i]]);
+  for (let c = 0; c < k; c++){
+    let p = c;
+    for (let r = c + 1; r < k; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    [M[c], M[p]] = [M[p], M[c]];
+    const d = M[c][c] || 1e-9;
+    for (let r = 0; r < k; r++) if (r !== c){
+      const f = M[r][c] / d;
+      for (let j = c; j <= k; j++) M[r][j] -= f * M[c][j];
+    }
+  }
+  return M.map((r, i) => r[k] / (r[i] || 1e-9));
+}
+function predict(m, x){
+  const z = x.map((v, j) => (v - m.mu[j]) / m.sd[j]);
+  return m.out.map(o => o.b + o.w.reduce((s, w, j) => s + w * z[j], 0));
+}
+
+// 얼굴 인식 준비
+let landmarker = null;
+async function setup(){
+  const mp = await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`);
+  const files = await mp.FilesetResolver.forVisionTasks(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}/wasm`);
+  const opts = d => ({
+    baseOptions: {modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task', delegate: d},
+    runningMode: 'VIDEO', numFaces: 1
+  });
+  try { landmarker = await mp.FaceLandmarker.createFromOptions(files, opts('GPU')); }
+  catch { landmarker = await mp.FaceLandmarker.createFromOptions(files, opts('CPU')); }
+}
+
+let lastT = -1;
+function loop(){
+  if (vid.readyState >= 2 && landmarker){
+    const t = performance.now();
+    if (t > lastT){
+      lastT = t;
+      const r = landmarker.detectForVideo(vid, t);
+      lm = r.faceLandmarks && r.faceLandmarks[0];
+      if (lm && lm.length > 477){
+        feat = features(lm);
+        lastSeen = t;
+        if (collecting && feat[4] > 0.12) collecting.push(feat);
+        if (mode === 'run' && model) drawGaze(predict(model, feat));
+      } else feat = null;
+    }
+    if (mode === 'run') {
+      const lost = performance.now() - lastSeen > 400;
+      $('gaze').classList.toggle('lost', lost);
+      $('state').textContent = lost ? '얼굴이 잘 안 보여요. 폰을 얼굴 정면에 두세요.' : '보고 있는 곳에 주황색 점이 따라가요';
+    }
+  }
+  requestAnimationFrame(loop);
+}
+
+// 시선 점 그리기 (흔들림을 줄이려고 부드럽게 따라감)
+let gx = innerWidth / 2, gy = innerHeight / 2;
+const cells = [...Array(9)].map(() => document.createElement('div'));
+$('grid').append(...cells);
+function drawGaze([x, y]){
+  const W = innerWidth, H = innerHeight;
+  x = Math.min(W, Math.max(0, x * W)); y = Math.min(H, Math.max(0, y * H));
+  gx += (x - gx) * 0.22; gy += (y - gy) * 0.22;
+  const g = $('gaze'); g.style.left = gx + 'px'; g.style.top = gy + 'px';
+  const ci = Math.min(2, Math.floor(gy / H * 3)) * 3 + Math.min(2, Math.floor(gx / W * 3));
+  cells.forEach((c, i) => c.classList.toggle('hot', i === ci));
+}
+
+// 맞추기(보정)
+const PTS = [[.5,.5],[.1,.1],[.5,.1],[.9,.1],[.9,.5],[.9,.9],[.5,.9],[.1,.9],[.1,.5]];
+let idx = 0;
+function placeDot(){
+  const d = $('calDot'), [x, y] = PTS[idx];
+  d.classList.remove('busy');
+  d.style.left = (8 + x * 84) + '%'; d.style.top = (8 + y * 84) + '%';
+  $('calHint').textContent = `파란 점을 바라보면서 눌러 주세요 (${idx + 1} / ${PTS.length})`;
+}
+function startCal(){
+  mode = 'cal'; samples = []; idx = 0; model = null;
+  show('cal'); placeDot();
+}
+$('calDot').addEventListener('click', () => {
+  const d = $('calDot');
+  if (collecting) return;
+  if (!feat){ $('calHint').textContent = '얼굴이 안 보여요. 폰을 얼굴 정면에 두고 다시 눌러 주세요.'; return; }
+  d.classList.add('busy');
+  const buf = []; collecting = buf;
+  setTimeout(() => {
+    collecting = null;
+    const [px, py] = PTS[idx];
+    const sx = (0.08 + px * 0.84), sy = (0.08 + py * 0.84);
+    buf.slice(Math.floor(buf.length * 0.3)).forEach(f => samples.push({x: f, y: [sx, sy]}));
+    if (buf.length < 4){ d.classList.remove('busy'); $('calHint').textContent = '눈을 잘 못 봤어요. 점을 보면서 한 번 더 눌러 주세요.'; return; }
+    idx++;
+    if (idx < PTS.length) placeDot();
+    else finishCal();
+  }, 900);
+});
+function finishCal(){
+  model = fit(samples.map(s => s.x), samples.map(s => s.y), 0.02);
+  gx = innerWidth / 2; gy = innerHeight / 2;
+  mode = 'run'; show('run');
+}
+
+$('recal').addEventListener('click', startCal);
+$('cam').addEventListener('click', () => {
+  const on = vid.classList.toggle('show');
+  $('cam').textContent = on ? '카메라 숨기기' : '카메라 보기';
+});
+
+$('start').addEventListener('click', async () => {
+  const b = $('start');
+  if (!navigator.mediaDevices?.getUserMedia){ msg.textContent = '이 화면에서는 카메라를 쓸 수 없어요. 크롬이나 삼성 인터넷에서 https 주소로 열어 주세요.'; return; }
+  b.disabled = true; msg.textContent = '카메라를 켜는 중…';
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'user', width: {ideal: 640}, height: {ideal: 480}}, audio: false});
+    vid.srcObject = stream; await vid.play();
+  } catch (e) {
+    b.disabled = false;
+    msg.textContent = e && e.name === 'NotAllowedError' ? '카메라 사용이 막혀 있어요. 주소창 옆 자물쇠 → 권한에서 카메라를 허용해 주세요.' : '카메라를 켜지 못했어요. 다른 앱이 카메라를 쓰고 있지 않은지 확인해 주세요.';
+    return;
+  }
+  msg.textContent = '눈 인식 프로그램을 받는 중… (처음 한 번은 몇 초 걸려요)';
+  try { await setup(); }
+  catch { b.disabled = false; msg.textContent = '눈 인식 프로그램을 받지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.'; return; }
+  msg.textContent = '';
+  requestAnimationFrame(loop);
+  startCal();
+});
+}
+</script>
+</body>
+</html>
