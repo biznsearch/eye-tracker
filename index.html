@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>눈 따라가기</title>
-<meta name="claude:search" content="폰 앞 카메라로 눈동자를 따라가서 지금 보고 있는 화면 위치에 점을 보여 주는 웹앱입니다. 처음에 화면의 점 9개를 보며 눌러 맞추기를 하고, 그다음 시선 점이 실시간으로 움직입니다. 어두운 화면에 주황색 점이 있는 단순한 모습이며, 시선 추적, 아이 트래킹, eye tracking 이라고도 부릅니다.">
+<meta name="claude:search" content="폰 앞 카메라로 눈동자와 머리 방향을 읽어 지금 보고 있는 화면 위치에 점을 보여 주는 웹앱입니다. 점 13개로 맞추기를 하고 정확도 점수를 본 뒤, 보는 곳 표시, 눈으로 그림 그리기, 눈으로 풍선 터뜨리기 게임을 할 수 있습니다. 어두운 화면에 주황색 시선 점이 있는 모습이며 시선 추적, 아이 트래킹이라고도 부릅니다.">
 <style>
-:root{--bg:#101216;--ink:#f2f3f5;--dim:#9aa0aa;--acc:#ff5a1f;--pt:#3ad1ff}
+:root{--bg:#101216;--ink:#f2f3f5;--dim:#9aa0aa;--acc:#ff5a1f;--pt:#3ad1ff;--ok:#3ddc84}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Noto Sans KR",sans-serif;overflow:hidden;touch-action:manipulation;user-select:none}
@@ -15,28 +15,51 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-ap
 h1{font-size:34px;line-height:1.1;margin:0 0 14px}
 p{margin:0 0 12px;color:var(--dim);max-width:30em}
 ul{text-align:left;color:var(--dim);padding-left:1.2em;margin:0 0 22px;max-width:30em}
-button{font:inherit;font-weight:700;border:0;border-radius:14px;min-height:52px;padding:0 26px;background:var(--acc);color:#fff;cursor:pointer}
+button{font:inherit;font-weight:700;border:0;border-radius:14px;min-height:52px;padding:0 24px;background:var(--acc);color:#fff;cursor:pointer}
 button.ghost{background:#2a2e36;color:var(--ink)}
 button:focus-visible{outline:3px solid var(--pt);outline-offset:3px}
-.eye{width:150px;height:150px;margin-bottom:22px}
-#msg{min-height:1.6em;color:var(--acc);font-weight:600}
-#cal{background:#0b0c0f}
-#calHint{position:absolute;top:42%;left:0;right:0;padding:0 24px;color:var(--dim);pointer-events:none}
+button[hidden]{display:none}
+.stack{display:flex;flex-direction:column;gap:10px;width:min(100%,340px)}
+.eye{width:130px;height:130px;margin-bottom:18px}
+#msg{min-height:1.6em;color:var(--acc);font-weight:600;margin-top:12px}
+#cal,#test{background:#0b0c0f}
+.hint{position:absolute;top:40%;left:0;right:0;padding:0 24px;color:var(--dim);pointer-events:none}
 #calDot{position:absolute;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;border:0;padding:0;min-height:0;background:radial-gradient(circle,#fff 0 18%,var(--pt) 19% 100%);box-shadow:0 0 0 8px rgba(58,209,255,.25)}
-#calDot.busy{animation:shrink .9s linear forwards}
-@keyframes shrink{to{transform:scale(.35);opacity:.6}}
-#run{background:var(--bg)}
-#gaze{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:rgba(255,90,31,.85);box-shadow:0 0 24px 6px rgba(255,90,31,.45);pointer-events:none;left:50%;top:50%;transition:opacity .2s}
-#gaze.lost{opacity:.15}
-#bar{position:absolute;left:0;right:0;bottom:0;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:12px 16px max(14px,env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.6))}
-#bar button{min-height:46px;padding:0 18px;font-size:15px}
-#state{position:absolute;top:max(14px,env(safe-area-inset-top));left:0;right:0;font-size:14px;color:var(--dim)}
-#grid{position:absolute;inset:0;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);pointer-events:none}
+#calDot.busy{animation:shrink 1.1s linear forwards}
+#testDot{position:absolute;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;background:radial-gradient(circle,#fff 0 20%,var(--ok) 21% 100%);box-shadow:0 0 0 10px rgba(61,220,132,.2)}
+@keyframes shrink{to{transform:scale(.3);opacity:.6}}
+#prog{position:absolute;top:max(16px,env(safe-area-inset-top));left:24px;right:24px;height:6px;border-radius:3px;background:#22262d;overflow:hidden}
+#prog i{display:block;height:100%;width:0;background:var(--pt);transition:width .3s}
+.big{font-size:44px;font-weight:800;line-height:1.1;margin:6px 0 4px;color:var(--ok)}
+.stars{font-size:28px;letter-spacing:4px;color:#ffc531;margin-bottom:10px}
+#run{background:var(--bg);padding:0}
+#pad,#balloons,#grid{position:absolute;inset:0}
+#balloons{pointer-events:none;overflow:hidden}
+#grid{display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);pointer-events:none}
 #grid div{border:1px solid rgba(255,255,255,.05);transition:background .25s}
 #grid div.hot{background:rgba(255,90,31,.14)}
-video{position:absolute;right:12px;top:max(40px,calc(env(safe-area-inset-top) + 30px));width:96px;border-radius:12px;transform:scaleX(-1);opacity:.85;display:none}
+#gaze{position:absolute;left:0;top:0;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;background:rgba(255,90,31,.85);box-shadow:0 0 22px 6px rgba(255,90,31,.45);pointer-events:none;transition:opacity .2s;will-change:transform}
+#gaze.lost{opacity:.15}
+#gaze.small{width:22px;height:22px;margin:-11px 0 0 -11px;background:rgba(255,255,255,.75);box-shadow:none}
+#top{position:absolute;top:max(12px,env(safe-area-inset-top));left:12px;right:12px;display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none}
+#state{font-size:14px;color:var(--dim)}
+#hud{font-size:20px;font-weight:800}
+#toast{position:absolute;left:50%;top:30%;transform:translate(-50%,0);background:#000c;color:#fff;padding:10px 16px;border-radius:12px;font-weight:700;opacity:0;transition:opacity .3s;pointer-events:none}
+#toast.on{opacity:1}
+#dock{position:absolute;left:0;right:0;bottom:0;padding:10px 12px max(12px,env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.75) 35%);display:flex;flex-direction:column;gap:8px}
+#tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:#1c1f25;border-radius:14px;padding:4px}
+#tabs button{min-height:44px;padding:0 6px;background:transparent;color:var(--dim);font-size:15px;border-radius:10px}
+#tabs button.on{background:var(--acc);color:#fff}
+#tools{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#tools button{min-height:44px;padding:0 16px;font-size:15px}
+.ball{position:absolute;left:0;top:0;width:96px;height:112px;margin:-48px 0 0 -48px;will-change:transform}
+.ball b{display:block;width:96px;height:96px;border-radius:50% 50% 46% 46%;background:radial-gradient(circle at 34% 30%,rgba(255,255,255,.55) 0 11%,transparent 12%),hsl(var(--h) 85% 58%);box-shadow:0 0 0 calc(var(--p,0)*12px) hsla(var(--h),90%,70%,.45)}
+.ball i{display:block;width:2px;height:16px;margin:0 auto;background:#ffffff66}
+.ball.pop b{animation:pop .3s ease-out forwards}
+@keyframes pop{to{transform:scale(1.7);opacity:0}}
+video{position:absolute;right:12px;top:max(64px,calc(env(safe-area-inset-top) + 56px));width:96px;border-radius:12px;transform:scaleX(-1);opacity:.85;display:none;z-index:5}
 video.show{display:block}
-@media(prefers-reduced-motion:reduce){#calDot.busy{animation:none}#grid div,#gaze{transition:none}}
+@media(prefers-reduced-motion:reduce){#calDot.busy,.ball.pop b{animation:none}#grid div,#gaze,#toast,#prog i{transition:none}}
 </style>
 </head>
 <body>
@@ -44,28 +67,60 @@ video.show{display:block}
 <section id="intro" class="screen on">
   <svg class="eye" viewBox="0 0 100 100" aria-hidden="true"><path d="M6 50Q50 8 94 50Q50 92 6 50Z" fill="none" stroke="#f2f3f5" stroke-width="5"/><circle cx="50" cy="50" r="17" fill="#ff5a1f"/><circle cx="56" cy="44" r="5" fill="#fff"/></svg>
   <h1>눈 따라가기</h1>
-  <p>앞 카메라로 눈동자를 보고, 지금 보고 있는 곳에 주황색 점을 띄워요. 영상은 이 폰 안에서만 쓰이고 어디로도 보내지 않아요.</p>
+  <p>앞 카메라로 눈동자와 머리 방향을 읽어서, 지금 보는 곳에 점을 띄워요. 눈으로 그림을 그리고 풍선도 터뜨릴 수 있어요. 영상은 이 폰 안에서만 쓰여요.</p>
   <ul>
     <li>밝은 곳에서, 폰을 얼굴에서 30~40cm 떨어뜨려 세로로 들어 주세요.</li>
-    <li>처음에 파란 점 9개를 하나씩 보면서 눌러 맞추기를 해요.</li>
-    <li>맞춘 뒤에는 머리는 그대로 두고 눈만 움직이면 더 잘 맞아요.</li>
+    <li>폰을 책상에 세워 두거나 두 손으로 고정하면 훨씬 정확해요.</li>
+    <li>맞추기는 파란 점 13개를 하나씩 보며 누르고, 초록 점 5개를 바라보면 끝나요.</li>
   </ul>
-  <button id="start">카메라 켜고 시작하기</button>
+  <div class="stack">
+    <button id="start">카메라 켜고 맞추기 시작</button>
+    <button id="quick" class="ghost" hidden>지난번 맞추기로 바로 시작</button>
+  </div>
   <p id="msg" role="status"></p>
 </section>
 
 <section id="cal" class="screen">
-  <p id="calHint">파란 점을 바라보면서 눌러 주세요. 점이 작아질 때까지 계속 보세요.</p>
+  <div id="prog"><i></i></div>
+  <p id="calHint" class="hint">파란 점을 바라보면서 눌러 주세요.</p>
   <button id="calDot" aria-label="맞추기 점"></button>
 </section>
 
+<section id="test" class="screen">
+  <p id="testHint" class="hint">초록 점을 가만히 바라보세요.</p>
+  <div id="testDot"></div>
+</section>
+
+<section id="result" class="screen">
+  <p>맞추기 결과</p>
+  <div id="grade" class="big">-</div>
+  <div id="stars" class="stars"></div>
+  <p id="resText"></p>
+  <div class="stack">
+    <button id="go">이대로 시작하기</button>
+    <button id="again" class="ghost">다시 맞추기</button>
+  </div>
+</section>
+
 <section id="run" class="screen">
+  <canvas id="pad"></canvas>
   <div id="grid"></div>
-  <div id="state">눈을 찾는 중…</div>
+  <div id="balloons"></div>
+  <div id="top"><div id="state">눈을 찾는 중…</div><div id="hud"></div></div>
   <div id="gaze"></div>
-  <div id="bar">
-    <button id="recal">다시 맞추기</button>
-    <button id="cam" class="ghost">카메라 보기</button>
+  <div id="toast"></div>
+  <div id="dock">
+    <div id="tabs">
+      <button data-m="view" class="on">보는 곳</button>
+      <button data-m="draw">눈으로 그리기</button>
+      <button data-m="game">풍선 게임</button>
+    </div>
+    <div id="tools">
+      <button id="play" hidden>게임 시작</button>
+      <button id="clear" class="ghost" hidden>지우기</button>
+      <button id="recal" class="ghost">다시 맞추기</button>
+      <button id="cam" class="ghost">카메라 보기</button>
+    </div>
   </div>
 </section>
 
@@ -75,38 +130,55 @@ video.show{display:block}
 {
 const $ = id => document.getElementById(id);
 const VER = '0.10.14';
-const show = id => document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
+const LAM = 0.05;
 const vid = $('vid'), msg = $('msg');
+const show = id => document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const store = {
+  get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
 
+/* ---------- 눈과 머리에서 숫자 뽑기 ---------- */
 // 눈 주변 점 번호 (MediaPipe 얼굴 그물망 기준)
 const R = {out:33, inn:133, up:159, lo:145, iris:468};
 const L = {out:263, inn:362, up:386, lo:374, iris:473};
-const NOSE = 1;
 
-let lm = null, feat = null, lastSeen = 0, model = null, mode = 'idle';
-let samples = [], collecting = null;
-
-function eyeFeat(p, e){
-  const o = p[e.out], i = p[e.inn], c = p[e.iris], u = p[e.up], d = p[e.lo];
+function eye(P, e){
+  const o = P[e.out], i = P[e.inn], u = P[e.up], d = P[e.lo];
+  let cx = 0, cy = 0;
+  for (let k = 0; k < 5; k++){ cx += P[e.iris + k].x; cy += P[e.iris + k].y; }
+  cx /= 5; cy /= 5;
   const w = Math.hypot(o.x - i.x, o.y - i.y) || 1e-6;
+  const ux = (i.x - o.x) / w, uy = (i.y - o.y) / w;
   const mx = (o.x + i.x) / 2, my = (o.y + i.y) / 2;
-  const ux = (i.x - o.x) / w, uy = (i.y - o.y) / w; // 눈 가로 방향
-  const dx = c.x - mx, dy = c.y - my;
-  const h = (dx * ux + dy * uy) / w;               // 눈동자 좌우 위치
-  const v = (-dx * uy + dy * ux) / w;              // 눈동자 위아래 위치
-  const open = Math.hypot(u.x - d.x, u.y - d.y) / w; // 눈 뜬 정도
-  return [h, v, open, w];
+  const proj = (x, y) => [((x - mx) * ux + (y - my) * uy) / w, (-(x - mx) * uy + (y - my) * ux) / w];
+  const [h, v] = proj(cx, cy);                        // 눈동자 좌우, 위아래
+  const lid = proj((u.x + d.x) / 2, (u.y + d.y) / 2)[1]; // 눈꺼풀 가운데
+  const open = Math.hypot(u.x - d.x, u.y - d.y) / w;  // 눈 뜬 정도
+  return {h, v, vl: (v - lid) / Math.max(open, 0.05), open};
 }
 
-function features(p){
-  const a = eyeFeat(p, R), b = eyeFeat(p, L);
-  const n = p[NOSE];
-  const cx = (p[R.out].x + p[L.out].x) / 2, cy = (p[R.out].y + p[L.out].y) / 2;
-  const iod = Math.hypot(p[R.out].x - p[L.out].x, p[R.out].y - p[L.out].y) || 1e-6;
-  return [a[0], a[1], b[0], b[1], a[2] + b[2], (n.x - cx) / iod, (n.y - cy) / iod, cx, cy, iod];
+function features(p, mat, asp){
+  const P = p.map(q => ({x: q.x * asp, y: q.y}));   // 가로세로 비율 바로잡기
+  const a = eye(P, R), b = eye(P, L);
+  const h = (a.h + b.h) / 2, v = (a.v + b.v) / 2, vl = (a.vl + b.vl) / 2;
+  let yaw, pitch, tx, ty, tz;
+  if (mat && mat.data){
+    const m = mat.data;                               // 머리 방향과 위치
+    yaw = Math.atan2(m[8], m[10]);
+    pitch = Math.asin(Math.max(-1, Math.min(1, -m[9])));
+    tx = m[12] / 10; ty = m[13] / 10; tz = m[14] / 10;
+  } else {
+    const n = P[1];
+    const cx = (P[R.out].x + P[L.out].x) / 2, cy = (P[R.out].y + P[L.out].y) / 2;
+    const iod = Math.hypot(P[R.out].x - P[L.out].x, P[R.out].y - P[L.out].y) || 1e-6;
+    yaw = (n.x - cx) / iod; pitch = (n.y - cy) / iod; tx = cx; ty = cy; tz = 1 / iod;
+  }
+  return {x: [h, v, vl, yaw, pitch, tx, ty, tz, h * h, v * v, h * v, h * yaw], open: (a.open + b.open) / 2};
 }
 
-// 릿지 회귀(점 위치를 숫자 식으로 맞추는 방법)
+/* ---------- 릿지 회귀(숫자를 화면 위치로 바꾸는 식 맞추기) ---------- */
 function fit(X, Y, lam){
   const n = X.length, k = X[0].length;
   const mu = Array(k).fill(0), sd = Array(k).fill(0);
@@ -114,11 +186,11 @@ function fit(X, Y, lam){
   X.forEach(r => r.forEach((v, j) => sd[j] += (v - mu[j]) ** 2 / n));
   for (let j = 0; j < k; j++) sd[j] = Math.sqrt(sd[j]) || 1;
   const Z = X.map(r => r.map((v, j) => (v - mu[j]) / sd[j]));
+  const A = Array.from({length: k}, (_, i) => Array.from({length: k}, (_, j) => Z.reduce((s, z) => s + z[i] * z[j], 0) + (i === j ? lam * n : 0)));
   const out = [0, 1].map(t => {
     const ym = Y.reduce((s, y) => s + y[t], 0) / n;
-    const A = Array.from({length: k}, (_, i) => Array.from({length: k}, (_, j) => Z.reduce((s, z) => s + z[i] * z[j], 0) + (i === j ? lam * n : 0)));
     const bv = Array.from({length: k}, (_, i) => Z.reduce((s, z, r) => s + z[i] * (Y[r][t] - ym), 0));
-    return {w: solve(A, bv), b: ym};
+    return {w: solve(A.map(r => r.slice()), bv), b: ym};
   });
   return {mu, sd, out};
 }
@@ -140,118 +212,326 @@ function predict(m, x){
   const z = x.map((v, j) => (v - m.mu[j]) / m.sd[j]);
   return m.out.map(o => o.b + o.w.reduce((s, w, j) => s + w * z[j], 0));
 }
+// 튀는 값 빼기: 평균에서 너무 먼 표본은 버림
+function clean(buf){
+  if (buf.length < 6) return buf;
+  const st = j => { const m = buf.reduce((s, f) => s + f[j], 0) / buf.length; return [m, Math.sqrt(buf.reduce((s, f) => s + (f[j] - m) ** 2, 0) / buf.length) || 1e-9]; };
+  const [m0, s0] = st(0), [m1, s1] = st(1);
+  return buf.filter(f => Math.abs(f[0] - m0) <= 2 * s0 && Math.abs(f[1] - m1) <= 2 * s1);
+}
 
-// 얼굴 인식 준비
-let landmarker = null;
+/* ---------- 흔들림 줄이기 (One Euro 필터: 가만히 볼 땐 부드럽게, 움직일 땐 빠르게) ---------- */
+class OneEuro {
+  constructor(minCut = 0.7, beta = 0.006, dCut = 1){ Object.assign(this, {minCut, beta, dCut, x: null, dx: 0, t: 0}); }
+  a(c, dt){ const r = 2 * Math.PI * c * dt; return r / (r + 1); }
+  f(x, t){
+    if (this.x === null){ this.x = x; this.t = t; return x; }
+    const dt = Math.max(0.001, (t - this.t) / 1000); this.t = t;
+    this.dx += this.a(this.dCut, dt) * ((x - this.x) / dt - this.dx);
+    this.x += this.a(this.minCut + this.beta * Math.abs(this.dx), dt) * (x - this.x);
+    return this.x;
+  }
+}
+const fx = new OneEuro(), fy = new OneEuro();
+const med = a => { const s = [...a].sort((p, q) => p - q); return s[s.length >> 1]; };
+
+/* ---------- 상태 ---------- */
+let landmarker = null, model = null, samples = [];
+let collecting = null, testBuf = null, recent = [];
+let lastSeen = 0, lastGaze = 0, gx = innerWidth / 2, gy = innerHeight / 2;
+let eyesClosed = false, closedAt = 0, blinks = 0;
+let mode = 'idle', tab = 'view', rawX = [], rawY = [];
+
+function refit(){ if (samples.length >= 20) model = fit(samples.map(s => s.x), samples.map(s => s.y), LAM); }
+function saveCal(){ store.set('eyeCal', samples.map(s => ({x: s.x.map(v => +v.toFixed(5)), y: s.y}))); }
+
+/* ---------- 얼굴 인식 준비 ---------- */
 async function setup(){
   const mp = await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`);
   const files = await mp.FilesetResolver.forVisionTasks(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}/wasm`);
   const opts = d => ({
     baseOptions: {modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task', delegate: d},
-    runningMode: 'VIDEO', numFaces: 1
+    runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true
   });
   try { landmarker = await mp.FaceLandmarker.createFromOptions(files, opts('GPU')); }
   catch { landmarker = await mp.FaceLandmarker.createFromOptions(files, opts('CPU')); }
 }
 
-let lastT = -1;
+let lastVT = -1, lastTick = performance.now();
 function loop(){
-  if (vid.readyState >= 2 && landmarker){
-    const t = performance.now();
-    if (t > lastT){
-      lastT = t;
-      const r = landmarker.detectForVideo(vid, t);
-      lm = r.faceLandmarks && r.faceLandmarks[0];
-      if (lm && lm.length > 477){
-        feat = features(lm);
-        lastSeen = t;
-        if (collecting && feat[4] > 0.12) collecting.push(feat);
-        if (mode === 'run' && model) drawGaze(predict(model, feat));
-      } else feat = null;
-    }
-    if (mode === 'run') {
-      const lost = performance.now() - lastSeen > 400;
-      $('gaze').classList.toggle('lost', lost);
-      $('state').textContent = lost ? '얼굴이 잘 안 보여요. 폰을 얼굴 정면에 두세요.' : '보고 있는 곳에 주황색 점이 따라가요';
+  const t = performance.now();
+  if (landmarker && vid.readyState >= 2 && vid.currentTime !== lastVT){
+    lastVT = vid.currentTime;
+    const r = landmarker.detectForVideo(vid, t);
+    const p = r.faceLandmarks && r.faceLandmarks[0];
+    if (p && p.length > 477){
+      let blink = 0;
+      const cats = r.faceBlendshapes && r.faceBlendshapes[0] && r.faceBlendshapes[0].categories;
+      if (cats) for (const c of cats) if (c.categoryName === 'eyeBlinkLeft' || c.categoryName === 'eyeBlinkRight') blink = Math.max(blink, c.score);
+      const f = features(p, r.facialTransformationMatrixes && r.facialTransformationMatrixes[0], (vid.videoWidth || 4) / (vid.videoHeight || 3));
+      const closed = f.open < 0.09 || blink > 0.7;
+      if (closed && !eyesClosed) closedAt = t;
+      if (!closed && eyesClosed && t - closedAt > 50 && t - closedAt < 600) blinks++;
+      eyesClosed = closed;
+      lastSeen = t;
+      if (!closed){
+        recent.push(f.x); if (recent.length > 10) recent.shift();
+        if (collecting) collecting.push(f.x);
+        if (testBuf) testBuf.f.push(f.x);
+        if (model) updateGaze(predict(model, f.x), t);
+      }
     }
   }
+  tick(t, Math.min(100, t - lastTick));
+  lastTick = t;
   requestAnimationFrame(loop);
 }
 
-// 시선 점 그리기 (흔들림을 줄이려고 부드럽게 따라감)
-let gx = innerWidth / 2, gy = innerHeight / 2;
-const cells = [...Array(9)].map(() => document.createElement('div'));
-$('grid').append(...cells);
-function drawGaze([x, y]){
+function updateGaze([nx, ny], t){
   const W = innerWidth, H = innerHeight;
-  x = Math.min(W, Math.max(0, x * W)); y = Math.min(H, Math.max(0, y * H));
-  gx += (x - gx) * 0.22; gy += (y - gy) * 0.22;
-  const g = $('gaze'); g.style.left = gx + 'px'; g.style.top = gy + 'px';
-  const ci = Math.min(2, Math.floor(gy / H * 3)) * 3 + Math.min(2, Math.floor(gx / W * 3));
-  cells.forEach((c, i) => c.classList.toggle('hot', i === ci));
+  rawX.push(Math.min(1.1 * W, Math.max(-0.1 * W, nx * W)));
+  rawY.push(Math.min(1.1 * H, Math.max(-0.1 * H, ny * H)));
+  if (rawX.length > 5){ rawX.shift(); rawY.shift(); }
+  gx = Math.min(W, Math.max(0, fx.f(med(rawX), t)));
+  gy = Math.min(H, Math.max(0, fy.f(med(rawY), t)));
+  lastGaze = t;
+  if (testBuf) testBuf.g.push([gx, gy]);
 }
 
-// 맞추기(보정)
-const PTS = [[.5,.5],[.1,.1],[.5,.1],[.9,.1],[.9,.5],[.9,.9],[.5,.9],[.1,.9],[.1,.5]];
+/* ---------- 화면 그리기 ---------- */
+const cells = [...Array(9)].map(() => document.createElement('div'));
+$('grid').append(...cells);
+const pad = $('pad'), ctx = pad.getContext('2d');
+let pen = null;
+function sizePad(){
+  const old = document.createElement('canvas'); old.width = pad.width; old.height = pad.height;
+  if (pad.width) old.getContext('2d').drawImage(pad, 0, 0);
+  const dpr = devicePixelRatio || 1;
+  pad.width = innerWidth * dpr; pad.height = innerHeight * dpr;
+  pad.style.width = innerWidth + 'px'; pad.style.height = innerHeight + 'px';
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (old.width) ctx.drawImage(old, 0, 0);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+sizePad();
+addEventListener('resize', sizePad);
+
+function tick(t, dt){
+  if (mode !== 'run') return;
+  const ok = t - lastGaze < 300 && !eyesClosed;
+  const lost = t - lastSeen > 400;
+  const g = $('gaze');
+  g.style.transform = `translate(${gx}px,${gy}px)`;
+  g.classList.toggle('lost', !ok);
+  $('state').textContent = lost ? '얼굴이 잘 안 보여요. 폰을 얼굴 정면에 두세요.'
+    : tab === 'view' ? '보는 곳을 톡 누르면 그 자리로 고쳐져요'
+    : tab === 'draw' ? '눈을 감으면 펜이 떨어져요'
+    : '풍선을 잠깐 바라보면 터져요';
+  if (tab === 'view'){
+    const ci = Math.min(2, Math.floor(gy / innerHeight * 3)) * 3 + Math.min(2, Math.floor(gx / innerWidth * 3));
+    cells.forEach((c, i) => c.classList.toggle('hot', ok && i === ci));
+    $('hud').textContent = `깜빡임 ${blinks}번`;
+  }
+  if (tab === 'draw'){
+    if (ok){
+      if (pen){
+        ctx.strokeStyle = `hsl(${(t / 25) % 360} 90% 62%)`;
+        ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.beginPath(); ctx.moveTo(pen[0], pen[1]); ctx.lineTo(gx, gy); ctx.stroke();
+      }
+      pen = [gx, gy];
+    } else pen = null;
+  }
+  if (tab === 'game') gameTick(t, dt, ok);
+}
+
+/* ---------- 풍선 게임 ---------- */
+const DWELL = 650, GAME_MS = 30000;
+const game = {on: false, score: 0, end: 0, balls: []};
+function spawn(){
+  const W = innerWidth, H = innerHeight;
+  const el = document.createElement('div');
+  el.className = 'ball'; el.innerHTML = '<b></b><i></i>';
+  el.style.setProperty('--h', Math.floor(Math.random() * 360));
+  $('balloons').append(el);
+  game.balls.push({el, x: 60 + Math.random() * (W - 120), y: H * 0.25 + Math.random() * H * 0.45, dwell: 0, dead: false});
+}
+function clearBalls(){ game.balls.forEach(b => b.el.remove()); game.balls = []; }
+function startGame(){
+  clearBalls();
+  Object.assign(game, {on: true, score: 0, end: performance.now() + GAME_MS});
+  spawn(); spawn();
+  $('play').hidden = true;
+}
+function gameTick(t, dt, ok){
+  if (!game.on) return;
+  const H = innerHeight, speed = 18 + game.score * 2.5;
+  for (const b of game.balls){
+    if (b.dead) continue;
+    b.y -= speed * dt / 1000;
+    if (b.y < -60){ b.y = H - 170; b.x = 60 + Math.random() * (innerWidth - 120); b.dwell = 0; }
+    const near = ok && Math.hypot(gx - b.x, gy - b.y) < 80;
+    b.dwell = near ? b.dwell + dt : Math.max(0, b.dwell - dt * 1.5);
+    b.el.style.transform = `translate(${b.x}px,${b.y}px)`;
+    b.el.style.setProperty('--p', Math.min(1, b.dwell / DWELL));
+    if (b.dwell >= DWELL){
+      b.dead = true; game.score++;
+      b.el.classList.add('pop');
+      setTimeout(() => { b.el.remove(); game.balls = game.balls.filter(x => x !== b); if (game.on) spawn(); }, 300);
+      if (game.score % 5 === 0 && game.balls.length < 4) spawn();
+    }
+  }
+  const left = Math.max(0, Math.ceil((game.end - t) / 1000));
+  $('hud').textContent = `점수 ${game.score} · 남은 시간 ${left}초`;
+  if (t >= game.end){
+    game.on = false; clearBalls();
+    const best = Math.max(store.get('eyeBest') || 0, game.score);
+    store.set('eyeBest', best);
+    $('hud').textContent = `끝! 점수 ${game.score} (최고 ${best})`;
+    $('play').textContent = '다시 하기'; $('play').hidden = false;
+  }
+}
+
+/* ---------- 탭 바꾸기 ---------- */
+function setTab(m){
+  tab = m;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  $('grid').style.display = m === 'view' ? '' : 'none';
+  $('pad').style.display = m === 'draw' ? '' : 'none';
+  $('clear').hidden = m !== 'draw';
+  $('gaze').classList.toggle('small', m === 'draw');
+  if (m !== 'game'){ game.on = false; clearBalls(); $('play').textContent = '게임 시작'; }
+  $('play').hidden = m !== 'game' || game.on;
+  if (m === 'game' && !game.on){ const best = store.get('eyeBest') || 0; $('hud').textContent = best ? `최고 점수 ${best}` : '30초 동안 몇 개 터뜨릴까요?'; }
+  if (m === 'draw') $('hud').textContent = '';
+  cells.forEach(c => c.classList.remove('hot'));
+  pen = null;
+}
+document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.m)));
+$('play').addEventListener('click', startGame);
+$('clear').addEventListener('click', () => ctx.clearRect(0, 0, innerWidth, innerHeight));
+
+/* ---------- 누른 곳으로 고치기 ---------- */
+let toastT = 0;
+function toast(s){ const e = $('toast'); e.textContent = s; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 1200); }
+$('run').addEventListener('pointerdown', e => {
+  if (tab !== 'view' || e.target.closest('#dock')) return;
+  if (recent.length < 5){ toast('눈이 잘 안 보여요'); return; }
+  const k = recent[0].length, avg = Array(k).fill(0);
+  recent.forEach(f => f.forEach((v, j) => avg[j] += v / recent.length));
+  const y = [e.clientX / innerWidth, e.clientY / innerHeight];
+  for (let i = 0; i < 15; i++) samples.push({x: avg, y});
+  refit(); saveCal();
+  toast('그 자리로 고쳤어요');
+});
+
+/* ---------- 맞추기(보정): 13개 점 ---------- */
+const PTS = [[.5,.5],[.08,.08],[.5,.08],[.92,.08],[.92,.5],[.92,.92],[.5,.92],[.08,.92],[.08,.5],[.29,.29],[.71,.29],[.71,.71],[.29,.71]];
 let idx = 0;
+const pos = ([x, y]) => [0.06 + x * 0.88, 0.06 + y * 0.88];
 function placeDot(){
-  const d = $('calDot'), [x, y] = PTS[idx];
+  const d = $('calDot'), [x, y] = pos(PTS[idx]);
   d.classList.remove('busy');
-  d.style.left = (8 + x * 84) + '%'; d.style.top = (8 + y * 84) + '%';
+  d.style.left = x * 100 + '%'; d.style.top = y * 100 + '%';
   $('calHint').textContent = `파란 점을 바라보면서 눌러 주세요 (${idx + 1} / ${PTS.length})`;
+  $('prog').firstElementChild.style.width = (idx / PTS.length * 100) + '%';
 }
 function startCal(){
   mode = 'cal'; samples = []; idx = 0; model = null;
+  game.on = false; clearBalls();
   show('cal'); placeDot();
 }
 $('calDot').addEventListener('click', () => {
-  const d = $('calDot');
   if (collecting) return;
-  if (!feat){ $('calHint').textContent = '얼굴이 안 보여요. 폰을 얼굴 정면에 두고 다시 눌러 주세요.'; return; }
-  d.classList.add('busy');
+  if (!recent.length || performance.now() - lastSeen > 400){ $('calHint').textContent = '얼굴이 안 보여요. 폰을 얼굴 정면에 두고 다시 눌러 주세요.'; return; }
+  const d = $('calDot'); d.classList.add('busy');
   const buf = []; collecting = buf;
   setTimeout(() => {
     collecting = null;
-    const [px, py] = PTS[idx];
-    const sx = (0.08 + px * 0.84), sy = (0.08 + py * 0.84);
-    buf.slice(Math.floor(buf.length * 0.3)).forEach(f => samples.push({x: f, y: [sx, sy]}));
-    if (buf.length < 4){ d.classList.remove('busy'); $('calHint').textContent = '눈을 잘 못 봤어요. 점을 보면서 한 번 더 눌러 주세요.'; return; }
+    const good = clean(buf.slice(Math.floor(buf.length * 0.35)));
+    if (good.length < 5){ d.classList.remove('busy'); $('calHint').textContent = '눈을 잘 못 봤어요. 점을 보면서 한 번 더 눌러 주세요.'; return; }
+    const y = pos(PTS[idx]);
+    good.forEach(f => samples.push({x: f, y}));
     idx++;
     if (idx < PTS.length) placeDot();
-    else finishCal();
-  }, 900);
+    else { refit(); runTest(); }
+  }, 1100);
 });
-function finishCal(){
-  model = fit(samples.map(s => s.x), samples.map(s => s.y), 0.02);
-  gx = innerWidth / 2; gy = innerHeight / 2;
-  mode = 'run'; show('run');
-}
 
+/* ---------- 정확도 확인: 초록 점 5개 ---------- */
+const TPTS = [[.5,.5],[.22,.22],[.78,.22],[.22,.78],[.78,.78]];
+async function runTest(){
+  mode = 'test'; show('test');
+  const errs = [], add = [];
+  for (let i = 0; i < TPTS.length; i++){
+    const [x, y] = TPTS[i], d = $('testDot');
+    d.style.left = x * 100 + '%'; d.style.top = y * 100 + '%';
+    $('testHint').textContent = `초록 점을 가만히 바라보세요 (${i + 1} / ${TPTS.length})`;
+    await sleep(800);
+    testBuf = {g: [], f: []};
+    await sleep(1000);
+    const b = testBuf; testBuf = null;
+    if (b.g.length){
+      const e = b.g.reduce((s, [px, py]) => s + Math.hypot(px - x * innerWidth, py - y * innerHeight), 0) / b.g.length;
+      errs.push(e);
+    }
+    clean(b.f).forEach(f => add.push({x: f, y: [x, y]}));
+  }
+  samples.push(...add); refit(); saveCal();
+  showResult(errs);
+}
+function showResult(errs){
+  mode = 'result'; show('result');
+  if (!errs.length){
+    $('grade').textContent = '?'; $('stars').textContent = '';
+    $('resText').textContent = '확인하는 동안 눈이 잘 안 보였어요. 밝은 곳에서 다시 맞추면 좋아요.';
+    return;
+  }
+  const e = errs.reduce((s, v) => s + v, 0) / errs.length;
+  const pct = Math.round(e / innerWidth * 100);
+  const n = pct <= 8 ? 5 : pct <= 12 ? 4 : pct <= 17 ? 3 : pct <= 25 ? 2 : 1;
+  $('grade').textContent = ['', '아쉬워요', '보통', '좋아요', '아주 좋아요', '최고예요'][n];
+  $('stars').textContent = '★'.repeat(n) + '☆'.repeat(5 - n);
+  $('resText').textContent = `점이 실제 보는 곳에서 평균 화면 폭의 ${pct}% 정도 떨어져 있어요. 확인한 내용도 학습에 보태서 조금 더 나아졌어요.` + (n <= 2 ? ' 폰을 고정하고 다시 맞추면 더 좋아져요.' : '');
+}
+function startRun(){
+  mode = 'run'; show('run'); setTab(tab);
+  rawX = []; rawY = []; fx.x = fy.x = null;
+}
+$('go').addEventListener('click', startRun);
+$('again').addEventListener('click', startCal);
 $('recal').addEventListener('click', startCal);
 $('cam').addEventListener('click', () => {
   const on = vid.classList.toggle('show');
   $('cam').textContent = on ? '카메라 숨기기' : '카메라 보기';
 });
 
-$('start').addEventListener('click', async () => {
-  const b = $('start');
-  if (!navigator.mediaDevices?.getUserMedia){ msg.textContent = '이 화면에서는 카메라를 쓸 수 없어요. 크롬이나 삼성 인터넷에서 https 주소로 열어 주세요.'; return; }
-  b.disabled = true; msg.textContent = '카메라를 켜는 중…';
+/* ---------- 시작 ---------- */
+const saved = store.get('eyeCal');
+if (Array.isArray(saved) && saved.length >= 20) $('quick').hidden = false;
+
+async function boot(useSaved){
+  const btns = [$('start'), $('quick')];
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ msg.textContent = '이 화면에서는 카메라를 쓸 수 없어요. 크롬이나 삼성 인터넷에서 https 주소로 열어 주세요.'; return; }
+  btns.forEach(b => b.disabled = true); msg.textContent = '카메라를 켜는 중…';
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'user', width: {ideal: 640}, height: {ideal: 480}}, audio: false});
+    const stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'user', width: {ideal: 1280}, height: {ideal: 720}}, audio: false});
     vid.srcObject = stream; await vid.play();
   } catch (e) {
-    b.disabled = false;
+    btns.forEach(b => b.disabled = false);
     msg.textContent = e && e.name === 'NotAllowedError' ? '카메라 사용이 막혀 있어요. 주소창 옆 자물쇠 → 권한에서 카메라를 허용해 주세요.' : '카메라를 켜지 못했어요. 다른 앱이 카메라를 쓰고 있지 않은지 확인해 주세요.';
     return;
   }
   msg.textContent = '눈 인식 프로그램을 받는 중… (처음 한 번은 몇 초 걸려요)';
   try { await setup(); }
-  catch { b.disabled = false; msg.textContent = '눈 인식 프로그램을 받지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.'; return; }
+  catch { btns.forEach(b => b.disabled = false); msg.textContent = '눈 인식 프로그램을 받지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.'; return; }
   msg.textContent = '';
   requestAnimationFrame(loop);
-  startCal();
-});
+  if (useSaved){ samples = saved.map(s => ({x: s.x, y: s.y})); refit(); startRun(); toast('보는 곳을 톡 누르면 더 정확해져요'); }
+  else startCal();
+}
+$('start').addEventListener('click', () => boot(false));
+$('quick').addEventListener('click', () => boot(true));
 }
 </script>
 </body>
